@@ -15,12 +15,6 @@
       {"conversa": "Maria Silva"},
       {"conversa": "+5511999999999", "conta": "pessoal"},
       {"conversa": "Equipe Projeto X", "destino": "~/Notas/Projeto X"}
-    ],
-    "obsidian_crm": {
-      "vault": "~/Obsidian/Meu Vault",
-      "contas": ["trabalho", "pessoal"],
-      "pessoas": {"Maria Silva": "5511999999999@c.us"},
-      "grupos": [{"conversa": "Equipe Projeto X", "nome": "Projeto X"}]
-    }
+    ]
   }
 }

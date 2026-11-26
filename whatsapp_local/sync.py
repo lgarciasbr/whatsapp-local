@@ -11,8 +11,7 @@ No config.json:
       "conversas": [
         {"conversa": "Maria Silva"},                       nome, número, id ou nome do grupo
         {"conversa": "Equipe Projeto X", "conta": "trabalho", "destino": "~/Notas/Projeto X"}
-      ],
-      "obsidian_crm": {...}              ver obsidian_crm.py
+      ]
     }
 
 Um nome só é aceito se bater com uma única conversa; o id encontrado fica gravado em
@@ -22,7 +21,7 @@ import json
 import os
 import time
 
-from . import exportar, obsidian_crm, operacoes
+from . import exportar, operacoes
 from .cache import pasta_privada
 from .config import abrir_fonte, expandir
 from .modelo import ErroFonte, resolver_conversa
@@ -92,7 +91,7 @@ def resolver(ctx, estado, conta, alvo):
     return conv
 
 
-def processar(ctx, conta, conv, base, pasta, nome, dias, log=print):
+def processar(ctx, conta, conv, base, pasta, nome, dias, log=print, forcar=False):
     """Baixa (WAHA), transcreve e exporta uma conversa. Na primeira exportação (pasta sem
     Mensagens.json), lê o histórico inteiro; depois, só a janela de `dias`."""
     cfg = ctx.cfg
@@ -108,7 +107,7 @@ def processar(ctx, conta, conv, base, pasta, nome, dias, log=print):
     anterior = ctx.estado.verificacoes.get(chave, {})
     agora = time.time()
     # Overview do WEBJS pode ficar desatualizado: é só uma dica. Revalidar ao menos diariamente.
-    if (not cfg.sync.get("forcar") and not primeira and os.path.isfile(md)
+    if (not forcar and not cfg.sync.get("forcar") and not primeira and os.path.isfile(md)
             and conv.get("ultima") is not None and anterior.get("ultima") == conv["ultima"]
             and agora - anterior.get("verificado", 0) < 86400
             and anterior.get("dias") == dias and anterior.get("whisper") == cfg.whisper):
@@ -125,6 +124,8 @@ def processar(ctx, conta, conv, base, pasta, nome, dias, log=print):
     if r is not None:
         r["sem_data"] = len(getattr(fonte, "sem_data", {}).get(conv["id"], []))
         r["primeira"] = primeira
+        r["falhas_download"] = falhas_download
+        r["falhas_transcricao"] = falhas_transcricao
         # Arquivos expirados são definitivos; falhas temporárias deixam mídia ainda
         # baixável e precisam ser tentadas novamente na próxima execução.
         pendentes = falhas_download and any(fonte.status_midia(m)[0] == "baixavel"
@@ -154,18 +155,13 @@ def contas_usadas(cfg):
     """Contas que esta execução vai ler. O espelho delas tem que estar novo antes da leitura."""
     conf = cfg.sync
     nomes = {item.get("conta") or cfg.conta_padrao for item in conf.get("conversas") or []}
-    crm = conf.get("obsidian_crm") or {}
-    if crm:
-        nomes.update(crm.get("contas") or [crm.get("conta") or cfg.conta_padrao])
-        padrao_grupo = (crm.get("contas") or [cfg.conta_padrao])[0]
-        nomes.update(grupo.get("conta") or padrao_grupo for grupo in crm.get("grupos") or [])
     return nomes
 
 
-def preparar_espelhos(cfg, log=print):
+def preparar_espelhos(cfg, log=print, contas=None):
     """Atualiza cada espelho wacli uma vez. Se falhar, a conta fica de fora: não exporta arquivo velho."""
     indisponiveis = {}
-    for nome in sorted(contas_usadas(cfg)):
+    for nome in sorted(set(contas if contas is not None else contas_usadas(cfg))):
         try:
             fonte = abrir_fonte(cfg, nome)
         except ErroFonte as e:
@@ -212,9 +208,13 @@ def executar(cfg, log=print):
 
 def _executar(cfg, log):
     conf = cfg.sync
-    if not conf.get("conversas") and not conf.get("obsidian_crm"):
+    if "obsidian_crm" in conf:
+        raise ErroFonte("A integração antiga sync.obsidian_crm saiu do motor. "
+                        "Migre com integrations/whatsapp-local/crm_whatsapp.py no projeto obsidian-crm; "
+                        "nenhum transcript foi alterado.")
+    if not conf.get("conversas"):
         raise ErroFonte("Nada configurado para sincronizar: acrescente \"conversas\" à seção \"sync\" do config "
-                        "(veja o README) ou configure a integração com o Obsidian CRM.")
+                        "(veja o README).")
     dias = int(conf.get("dias") or 30)
     ctx = Contexto(cfg, preparar_espelhos(cfg, log))
     estado = ctx.estado
@@ -234,13 +234,6 @@ def _executar(cfg, log):
             resultados.append(("erro", rotulo, str(e)))
         except Exception as e:  # uma conversa com problema não para as outras
             resultados.append(("erro", rotulo, f"{type(e).__name__}: {e}"))
-
-    if conf.get("obsidian_crm"):
-        try:
-            resultados += obsidian_crm.sincronizar(ctx, estado, conf["obsidian_crm"], dias, resolver, processar,
-                                                   aviso_sem_data, log)
-        except ErroFonte as e:
-            resultados.append(("erro", "Obsidian CRM", str(e)))
 
     estado.salvar()
     rotulos = {"ok": "OK", "erro": "ERRO", "pendente": "Pendente"}

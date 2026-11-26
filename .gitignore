@@ -6,3 +6,6 @@ config.json
 segredos.env
 *.sqlite
 *.sqlite-*
+*.db
+*.db-*
+**/Mensagens.json

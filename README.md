@@ -15,7 +15,7 @@ Lê conversas do WhatsApp, transcreve áudios e vídeos **nesta máquina** com [
 - **Três fontes.** O app WhatsApp Desktop do Mac (lendo o banco local), um servidor [WAHA](https://waha.devlike.pro) que você controla, ou o espelho local do [wacli](https://wacli.sh).
 - **Mais de um número.** Cada conta tem nome: `wa --conta pessoal ...`.
 - **Sync.** Mantém conversas escolhidas (por nome, número ou grupo) exportadas e transcritas numa pasta, sem perder histórico.
-- **Obsidian CRM.** Integração opcional com o plugin [Obsidian CRM](https://github.com/lgarciasbr/obsidian-crm).
+- **Integrações externas.** O [Obsidian CRM](https://github.com/lgarciasbr/obsidian-crm/tree/main/integrations/whatsapp-local) usa a CLI pública para escolher contatos e destinos; o motor não conhece as notas do CRM.
 - Só a biblioteca padrão do Python. Nenhuma dependência de pip.
 
 ## Onde roda
@@ -167,45 +167,29 @@ O script usa a configuração do usuário, sem contas ou segredos embutidos. Log
 
 ### Agendamento
 
-`wa agendar` mostra o agendamento; `wa agendar --instalar` instala, a cada 30 minutos por padrão (`--minutos N`); `wa agendar --remover` desfaz. Se a seção `"sync"` não tiver nenhuma conversa nem a integração com o CRM, o sync avisa que não há nada configurado.
+`wa agendar` mostra o agendamento; `wa agendar --instalar` instala, a cada 30 minutos por padrão (`--minutos N`); `wa agendar --remover` desfaz. Se a seção `"sync"` não tiver nenhuma conversa, o sync avisa que não há nada configurado. Agendamentos de integrações externas chamam a CLI delas, não `wa sync`.
 
 - **Linux:** timer do systemd de usuário ou, sem ele, uma linha de cron.
 - **macOS:** o launchd abre o app **WhatsApp Local Sync** (`~/Applications`), que só executa `wa sync`. O macOS protege Documentos, iCloud Drive e pastas como a do OneDrive; um Python iniciado direto pelo launchd não tem a quem pedir permissão e é bloqueado. Na primeira execução, o macOS pede a permissão em nome do app: permita. Ela vale só para esse app, não para o Python nem para o terminal. O app é criado com `osacompile` e assinado localmente, sem nenhuma dependência. Reinstalar o agendamento só recria o app quando algo mudou (o comando, o ambiente ou o ícone); se ele for recriado, o macOS pede a permissão de novo. Logs em `<dados>/logs/` (`sync.log` e `erros.log`).
 
-## Integração com o Obsidian CRM
+## Integrações externas
 
-O instalador principal cuida apenas do WhatsApp. Esta integração é opcional e não é necessária para ler, transcrever ou sincronizar conversas.
+O motor recebe conversas e destinos; não lê notas ou configurações de outro aplicativo. Para o Obsidian CRM, a integração opcional mora no [repositório do CRM](https://github.com/lgarciasbr/obsidian-crm/tree/main/integrations/whatsapp-local). A seleção de pessoas/grupos e a nota de status pertencem a ela. Configurações antigas com `sync.obsidian_crm` devem ser migradas pelo comando `migrar` de lá, antes de usar o novo fluxo.
 
-Se você também usa o plugin [Obsidian CRM](https://github.com/lgarciasbr/obsidian-crm), execute **depois da instalação**, na pasta do whatsapp-local:
+## CLI JSON v1
 
-```bash
-python3 integrar_obsidian_crm.py
-```
-
-Esse configurador separado pede o vault e as contas onde procurar. Ele habilita o sync de **todas as pessoas do CRM encontradas pelo telefone**, sem manter uma lista manual. Faz backup da configuração antes de alterá-la, preserva as contas, os grupos e as associações existentes, e não mexe em segredos, no plugin ou no `AGENTS.md` do CRM. Não instala o plugin: instale-o pelo repositório acima antes de integrar.
-
-Não precisa de outra skill: a skill `whatsapp-local`, registrada no Pi (ou no agente escolhido) pelo instalador principal, já sabe executar `wa sync`. A integração só fornece a configuração local.
-
-Você também pode configurar manualmente:
+- `wa catalogo --contas trabalho pessoal`: atualiza as contas e devolve conversas e índice telefone → ids, sem exportar.
+- `wa lote --lista pedido.json` (ou `--lista -`, lendo stdin): transcreve e exporta uma lista sem salvar essa seleção no config.
+- Respostas JSON em stdout, avisos em stderr; código 1 indica erro ou resultado parcial. O catálogo e o lote atualizam cada conta uma vez por chamada, nunca por pessoa. Numa integração que usa as duas chamadas há duas atualizações; isso evita exportar um espelho velho se ele mudar entre seleção e execução.
 
 ```json
-"sync": {
-  "obsidian_crm": {
-    "vault": "~/Obsidian/Meu Vault",
-    "contas": ["trabalho", "pessoal"],
-    "pessoas": {"Maria Silva": "5511999999999@c.us"},
-    "grupos": [{"conversa": "Equipe Projeto X", "nome": "Projeto X"}]
-  }
-}
+{"versao": 1, "conversas": [
+  {"ref": "conversa-1", "conta": "trabalho", "conversa": "5511999999999@c.us",
+   "destino": "~/Notas/WhatsApp", "pasta": "Maria Silva", "nome": "Maria Silva", "dias": 30}
+]}
 ```
 
-Para cada pessoa do CRM (nota `type: crm/person`), o sync procura a conversa pelo `phone` em cada conta de `contas` e exporta para `<pasta do CRM>/WhatsApp/People/`. Os grupos listados vão para `Group/<nome>/`. A pasta do CRM vem das configurações do plugin. O resultado fica em `<pasta do CRM>/WhatsApp/Status da sincronização.md`.
-
-- **Uma pasta por conversa.** Na primeira conta de `contas`, a pasta é `<nome>`; nas outras, `<nome> (<conta>)`. Se a mesma conta tiver outra conversa da pessoa (um número antigo, por exemplo), a extra leva o número: `<nome> (+55 11 91234-5678)`.
-- **Telefone.** Sem `+` e com 10 ou 11 dígitos, vale o país padrão (`ddi_padrao`, 55). Com `+`, o país já está explícito. Celulares brasileiros com e sem o nono dígito são o mesmo número.
-- Numa conta, a pessoa só é associada quando o telefone leva a uma única conversa. Nunca por nome. Quem não tem telefone no CRM fica pendente, a menos que esteja em `pessoas`.
-- Na primeira exportação de cada conversa vem o histórico inteiro; depois, só os últimos `dias`.
-- As notas do CRM só são lidas; o sync escreve apenas dentro de `WhatsApp/`.
+Resposta: `{"versao":1,"resultados":[{"ref":"conversa-1","conta":"trabalho","conversa":"...","estado":"ok","resultado":{...}}]}`. `estado` pode ser `ok`, `parcial` ou `erro`; neste último há `erro` com a descrição. `resultado: null` significa nenhuma mensagem legível disponível, não um transcript novo. `resultado` inclui contagem, pasta e falhas de download/transcrição. `forcar: true` no pedido desativa o atalho incremental. IDs estáveis, merge do histórico e trava são os mesmos do sync. O lote inteiro é validado antes de rede/escrita; `pasta` precisa ser um único nome, sem caminhos nem colisões entre saídas. Não coloque pedidos com contatos reais no Git.
 
 ## O que saber
 
@@ -222,7 +206,7 @@ Para cada pessoa do CRM (nota `type: crm/person`), o sync procura a conversa pel
 python3 -m unittest discover -s tests -t .
 ```
 
-Os testes usam um WAHA falso, um banco do app do Mac falso e um vault de CRM falso. Nenhum dado real. Rodam a cada mudança no macOS e no Linux, com Python 3.9, 3.12 e 3.13.
+Os testes usam um WAHA falso e bancos sintéticos do app do Mac e do wacli. Os testes das regras do CRM moram na integração correspondente. Nenhum dado real. Rodam a cada mudança no macOS e no Linux, com Python 3.9, 3.12 e 3.13.
 
 ## Créditos
 

@@ -212,6 +212,31 @@ def cmd_exportar(cfg, args):
               f"{sync.plural(r['anexos'], 'anexo', 'anexos')}, {r['transcritos']} de {r['audios']} áudios transcritos.")
 
 
+def cmd_catalogo(cfg, args):
+    from .lote import catalogo
+    r = catalogo(cfg, args.contas or ([args.conta] if args.conta else None),
+                 log=lambda s: print(s, file=sys.stderr))
+    print(json.dumps(r, ensure_ascii=False))
+    if any(c.get("erro") for c in r["contas"]):
+        sys.exit(1)
+
+
+def cmd_lote(cfg, args):
+    from .lote import executar
+    try:
+        if args.lista == "-":
+            pedido = json.load(sys.stdin)
+        else:
+            with open(args.lista, encoding="utf-8") as f:
+                pedido = json.load(f)
+    except (ValueError, OSError) as e:
+        raise ErroFonte(f"Não consegui ler a lista JSON: {e}")
+    r = executar(cfg, pedido, log=lambda s: print(s, file=sys.stderr))
+    print(json.dumps(r, ensure_ascii=False))
+    if any(i["estado"] != "ok" for i in r["resultados"]):
+        sys.exit(1)
+
+
 def cmd_coletar(cfg, args):
     resultados = sync.coletar(cfg, args.conta)
     if any(t == "erro" for t, _, _ in resultados):
@@ -219,8 +244,6 @@ def cmd_coletar(cfg, args):
 
 
 def cmd_sync(cfg, args):
-    if not cfg.sync.get("conversas") and not cfg.sync.get("obsidian_crm"):
-        raise ErroFonte(f"Nada para sincronizar: configure \"sync\" em {cfg.caminho}.")
     cfg.sync["forcar"] = args.forcar
     resultados = sync.executar(cfg)
     if any(t == "erro" for t, _, _ in resultados):
@@ -297,6 +320,14 @@ def main(argv=None):
     sp.add_argument("--pasta", help="nome da pasta da conversa (padrão: 'Privado - Nome' ou 'Grupo Nome')")
     sp.add_argument("--nome", help="nome exibido (padrão: o da conversa)")
     sp.set_defaults(fn=cmd_exportar)
+
+    sp = sub.add_parser("catalogo", help="JSON v1: conversas e índice de telefones das contas")
+    sp.add_argument("--contas", nargs="+", help="contas consultadas (padrão: todas)")
+    sp.set_defaults(fn=cmd_catalogo)
+
+    sp = sub.add_parser("lote", help="JSON v1: transcreve e exporta uma lista sem alterar o config")
+    sp.add_argument("--lista", required=True, help="arquivo JSON ou - para stdin; resposta JSON em stdout")
+    sp.set_defaults(fn=cmd_lote)
 
     sp = sub.add_parser("coletar", help="atualiza só os bancos wacli, sem transcrever nem exportar")
     sp.set_defaults(fn=cmd_coletar)

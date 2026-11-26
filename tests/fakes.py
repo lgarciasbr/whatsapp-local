@@ -134,18 +134,3 @@ def criar_app_mac(pasta, conversas, mensagens, agenda=()):
     con.executemany("insert into ZWAADDRESSBOOKCONTACT values (?,?,?,?)", agenda)
     con.commit()
     con.close()
-
-
-def vault_crm(pasta, raiz, pessoas):
-    """Vault do Obsidian com o plugin CRM: pessoas = {nome: telefone ou None}."""
-    os.makedirs(os.path.join(pasta, ".obsidian", "plugins", "crm"), exist_ok=True)
-    with open(os.path.join(pasta, ".obsidian", "plugins", "crm", "data.json"), "w") as f:
-        json.dump({"crmRoot": raiz}, f)
-    people = os.path.join(pasta, raiz, "People")
-    os.makedirs(people, exist_ok=True)
-    for nome, telefone in pessoas.items():
-        with open(os.path.join(people, nome + ".md"), "w", encoding="utf-8") as f:
-            f.write(f"---\ntype: crm/person\ncrm_id: person-{nome.lower()}\nname: {nome}\n"
-                    f"phone: {json.dumps(telefone) if telefone else ''}\ntags:\n  - crm/person\n---\n\n# {nome}\n")
-    with open(os.path.join(people, "Nota solta.md"), "w") as f:
-        f.write("# não é pessoa do CRM\n")

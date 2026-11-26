@@ -2,6 +2,9 @@
 
 ## Não publicado
 
+- Contrato JSON v1 `wa catalogo` e `wa lote`: outras aplicações selecionam conversas/destinos sem importar módulos internos, com falhas por item e resultados parciais explícitos.
+- Integração com Obsidian CRM movida para o projeto `obsidian-crm`, em `integrations/whatsapp-local/`. O motor não lê notas nem configurações do plugin; use o migrador da integração para transferir `sync.obsidian_crm`, preservando histórico e credenciais locais. O configurador antigo foi retirado.
+
 - `wa coletar`: atualiza só os bancos wacli (todas as contas ou `--conta`), sem mídia, transcrição ou CRM. Compartilha a trava do sync completo, registra falhas por conta e permite agendamento independente. Entrada opcional `scripts/coletar-orca.sh` com log privado fora do repositório.
 
 - Fonte wacli: lê o espelho local do [wacli](https://wacli.sh) (`wacli.db`), sem parear nem enviar. `wa sync` e a leitura de uma conversa atualizam o espelho antes; se a atualização falhar, não exportam o arquivo velho. A mídia que falta é pedida ao comando `wacli` em modo somente leitura. Conversa privada com mapa lid usa o mesmo `@lid` das outras fontes, para não quebrar a pasta já exportada.
