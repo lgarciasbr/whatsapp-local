@@ -260,8 +260,23 @@ def cmd_baixar_modelo(cfg, args):
     transcricao.baixar_modelo(args.qual, args.confirmado)
 
 
+def cmd_diagnostico(cfg, args):
+    from .diagnostico import conferir
+    r = conferir(cfg, args.conectar, args.agendamento, args.conta)
+    if args.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        for c in r["verificacoes"]:
+            print(("OK" if c["ok"] else "PENDENTE") + " · " + c["item"] +
+                  (": " + c["detalhe"] if c["detalhe"] else ""))
+    if not r["ok"]:
+        sys.exit(1)
+
+
 def cmd_agendar(cfg, args):
-    agendar.agendar(cfg, args.minutos, args.instalar, args.remover)
+    ativo = agendar.agendar(cfg, args.minutos, args.instalar, args.remover, args.tarefa, args.status)
+    if args.status and not ativo:
+        sys.exit(1)
 
 
 def main(argv=None):
@@ -344,7 +359,15 @@ def main(argv=None):
     sp.add_argument("--confirmado", action="store_true", help="o usuário autorizou o download")
     sp.set_defaults(fn=cmd_baixar_modelo)
 
-    sp = sub.add_parser("agendar", help="roda `wa sync` periodicamente (launchd no macOS, systemd/cron no Linux)")
+    sp = sub.add_parser("diagnostico", help="confere dependências, modelo, contas e execução do agendamento")
+    sp.add_argument("--conectar", action="store_true", help="testa conexão real das contas wacli")
+    sp.add_argument("--agendamento", choices=("coletar", "sync"))
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_diagnostico)
+
+    sp = sub.add_parser("agendar", help="agenda coleta ou sync no agendador nativo do sistema")
+    sp.add_argument("--tarefa", choices=("coletar", "sync"), default="sync")
+    sp.add_argument("--status", action="store_true", help="confere se a tarefa está registrada (código 1 se ausente)")
     sp.add_argument("--minutos", type=int, default=30)
     sp.add_argument("--instalar", action="store_true", help="instala o agendamento (senão só mostra)")
     sp.add_argument("--remover", action="store_true")

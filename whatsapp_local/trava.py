@@ -20,8 +20,13 @@ def trava(caminho):
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Ocupado("Já existe uma sincronização em execução.")
-        except ImportError:  # Windows (não testado)
+        except ImportError:  # Windows: sempre o mesmo byte, inclusive em arquivo recém-criado.
             import msvcrt
+            # Não leia o byte: outro processo pode tê-lo bloqueado com trava obrigatória.
+            if os.fstat(f.fileno()).st_size == 0:
+                f.write(" ")
+                f.flush()
+            f.seek(0)
             try:
                 msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError:

@@ -24,8 +24,9 @@ RECEITA = "whatsapp-local.json"  # em Contents/Resources: o que gerou o app, par
 FORMATO = 2  # muda quando a montagem do app muda, para recriar apps feitos por versões anteriores
 
 
-def caminho_app():
-    return os.path.expanduser(f"~/Applications/{NOME}.app")
+def caminho_app(tarefa="sync"):
+    nome = NOME if tarefa == "sync" else "WhatsApp Local Coleta"
+    return os.path.expanduser(f"~/Applications/{nome}.app")
 
 
 def comando_shell(comando, ambiente, logs):
@@ -34,7 +35,7 @@ def comando_shell(comando, ambiente, logs):
     q = shlex.quote
     sync_log, erros = q(os.path.join(logs, "sync.log")), q(os.path.join(logs, "erros.log"))
     exports = "".join(f"export {k}={q(v)}; " for k, v in ambiente.items())
-    return (f"{exports}mkdir -p {q(logs)}; echo \"== $(date '+%Y-%m-%d %H:%M:%S')\" >> {sync_log}; "
+    return (f"umask 077; {exports}mkdir -p {q(logs)}; echo \"== $(date '+%Y-%m-%d %H:%M:%S')\" >> {sync_log}; "
             f"{' '.join(q(a) for a in comando)} >> {sync_log} 2>> {erros} "
             f"|| echo \"wa sync terminou com código $?\" >> {erros}")
 
@@ -44,10 +45,10 @@ def applescript(linha_shell):
     return f'on run\n\tdo shell script "{texto}"\nend run\n'
 
 
-def criar(linha_shell, destino=None, icone=ICONE):
+def criar(linha_shell, destino=None, icone=ICONE, tarefa="sync"):
     """Cria (ou atualiza) o app. Devolve False quando o app existente já é o mesmo: recriá-lo muda a
     assinatura e faria o macOS pedir a permissão de novo."""
-    destino = destino or caminho_app()
+    destino = destino or caminho_app(tarefa)
     fonte = applescript(linha_shell)
     receita = {"formato": FORMATO, "script": fonte, "icone": _sha256(icone)}
     if _receita(destino) == receita and _assinatura_valida(destino):
@@ -66,7 +67,8 @@ def criar(linha_shell, destino=None, icone=ICONE):
         with open(info, "rb") as f:
             dados = plistlib.load(f)
         dados.pop("CFBundleIconName", None)
-        dados.update({"CFBundleIdentifier": BUNDLE_ID, "CFBundleName": NOME, "CFBundleIconFile": "applet",
+        dados.update({"CFBundleIdentifier": BUNDLE_ID if tarefa == "sync" else "io.github.whatsapp-local.coletar",
+                      "CFBundleName": NOME if tarefa == "sync" else "WhatsApp Local Coleta", "CFBundleIconFile": "applet",
                       "LSUIElement": True})  # sem ícone no Dock
         with open(info, "wb") as f:
             plistlib.dump(dados, f)

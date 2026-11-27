@@ -2,6 +2,11 @@
 
 ## Não publicado
 
+- Instalação orientada por IA em `INSTALACAO-IA.md`, sem dependência de aplicativos clientes: dependências por sistema, pareamento, modelo e validação de transcript.
+- Agendamento nativo independente de coleta e sync: launchd no macOS, systemd/cron no Linux e Agendador de Tarefas no Windows (candidato a testes reais). Inclui registro, consulta, remoção e logs/resultado por tarefa.
+- `wa diagnostico`: confere dependências, modelo, contas e última execução do agendamento. Instalador não agenda enquanto houver pendências e pede confirmação para ativar.
+- Launcher `wa.cmd` e instalação da skill sem symlink no Windows; trava do Windows passa a usar sempre o mesmo byte.
+
 - Contrato JSON v1 `wa catalogo` e `wa lote`: outras aplicações selecionam conversas/destinos sem importar módulos internos, com falhas por item e resultados parciais explícitos.
 - Integração com Obsidian CRM movida para o projeto `obsidian-crm`, em `integrations/whatsapp-local/`. O motor não lê notas nem configurações do plugin; use o migrador da integração para transferir `sync.obsidian_crm`, preservando histórico e credenciais locais. O configurador antigo foi retirado.
 

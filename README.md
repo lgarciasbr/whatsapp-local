@@ -7,6 +7,14 @@ SPDX-License-Identifier: MIT
 
 # whatsapp-local
 
+## Instalar com ajuda de uma IA
+
+Passe o link deste GitHub a uma IA com acesso ao terminal e peça:
+
+> Instale o WhatsApp Local seguindo `INSTALACAO-IA.md`, configure minha conta e ative a coleta nativa a cada 30 minutos. Confirme os downloads e o pareamento comigo. Verifique uma execução real antes de dizer que terminou. Depois quero pedir transcripts por nome ou número.
+
+**[Roteiro completo para a IA e para os testadores](INSTALACAO-IA.md).** Versão candidata: precisamos de testes de instalação do zero em Windows e Linux. No Mac, os testes automatizados passam; permissões e instalação completa também precisam ser conferidas na máquina de cada usuário.
+
 [![testes](https://github.com/lgarciasbr/whatsapp-local/actions/workflows/testes.yml/badge.svg)](https://github.com/lgarciasbr/whatsapp-local/actions/workflows/testes.yml)
 
 Lê conversas do WhatsApp, transcreve áudios e vídeos **nesta máquina** com [whisper.cpp](https://github.com/ggml-org/whisper.cpp) e exporta para Markdown. Serve para resumir conversas, levantar demandas e acompanhar negociações, sozinho ou com um agente de IA (Claude Code, Pi, Codex), sem mandar áudio para serviço de transcrição.
@@ -15,7 +23,6 @@ Lê conversas do WhatsApp, transcreve áudios e vídeos **nesta máquina** com [
 - **Três fontes.** O app WhatsApp Desktop do Mac (lendo o banco local), um servidor [WAHA](https://waha.devlike.pro) que você controla, ou o espelho local do [wacli](https://wacli.sh).
 - **Mais de um número.** Cada conta tem nome: `wa --conta pessoal ...`.
 - **Sync.** Mantém conversas escolhidas (por nome, número ou grupo) exportadas e transcritas numa pasta, sem perder histórico.
-- **Integrações externas.** O [Obsidian CRM](https://github.com/lgarciasbr/obsidian-crm/tree/main/integrations/whatsapp-local) usa a CLI pública para escolher contatos e destinos; o motor não conhece as notas do CRM.
 - Só a biblioteca padrão do Python. Nenhuma dependência de pip.
 
 ## Onde roda
@@ -26,9 +33,9 @@ Lê conversas do WhatsApp, transcreve áudios e vídeos **nesta máquina** com [
 | Fonte wacli | sim | sim | não testado |
 | Fonte app do Mac | sim (WhatsApp Desktop nativo) | não existe app oficial | não suportado |
 | Transcrição, exportação e sync | sim | sim | não testado |
-| Agendamento (`wa agendar`) | launchd + app WhatsApp Local Sync | systemd ou cron | não |
+| Agendamento (`wa agendar`) | launchd + apps separados | systemd ou cron | Agendador de Tarefas (candidato) |
 
-**Windows não foi testado.** A fonte WAHA usa só HTTP e pode funcionar, mas sem garantia. Ler o app de Windows não é suportado: ele guarda o banco num formato criptografado diferente.
+**Instalação completa no Windows ainda precisa de teste real.** Há launcher `wa.cmd` e agendamento nativo sem senha/admin, com testes de geração/registro simulado. Isso não equivale a uma instalação Windows validada. Ler o app de Windows não é suportado. Use wacli ou WAHA.
 
 ## Instalação
 
@@ -57,6 +64,7 @@ wa baixar-modelo turbo --confirmado   # baixa (1,6 GB) e confere o SHA-256
 
 ```bash
 wa contas --testar                         # contas configuradas e conexão
+wa diagnostico --conectar                  # dependências, modelo e contas prontas para usar
 wa conversas --busca "maria"               # acha a conversa
 wa inventario --com "Maria Silva" --dias 30
 wa transcrever --com "Maria Silva" --dias 30
@@ -151,30 +159,32 @@ Mensagens na mesma marca de tempo, edições e mudanças que não alteram o resu
 ### Coleta separada (só o banco do wacli)
 
 ```bash
-wa coletar                       # todas as contas com fonte wacli, sem precisar configurar sync ou CRM
+wa coletar                       # todas as contas com fonte wacli, sem precisar configurar sync
 wa --conta pessoal coletar       # só uma conta
 ```
 
-Busca mensagens para o banco local e encerra. Não baixa mídia, não transcreve, não exporta e não altera o CRM. WAHA e Desktop não são coletados por esse comando. Cada conta tem limite de 240 segundos; uma falha não impede a tentativa nas outras, mas o comando termina com código 1 se alguma falhar. Coleta e `wa sync` compartilham a mesma trava: uma execução não atropela a outra. Um wacli externo também pode ocupar a conta; nesse caso a coleta informa o conflito, sem parar o outro processo. `wa sync` continua atualizando o banco antes de exportar.
+Busca mensagens para o banco local e encerra. Não baixa mídia, não transcreve nem exporta. WAHA e Desktop não são coletados por esse comando. Cada conta tem limite de 240 segundos; uma falha não impede a tentativa nas outras, mas o comando termina com código 1 se alguma falhar. Coleta e `wa sync` compartilham a mesma trava: uma execução não atropela a outra. Um wacli externo também pode ocupar a conta; nesse caso a coleta informa o conflito, sem parar o outro processo. `wa sync` continua atualizando o banco antes de exportar.
 
 Pode agendar `wa coletar` no cron, launchd ou outro agendador, separadamente do sync completo. `wa agendar` continua agendando o sync completo.
 
-#### Automação local no Orca
+### Agendamento nativo
 
-Automação **Coleta WhatsApp Local**, ID `adfcadc1-31b4-433b-b8e1-bacdfc2a7a63`, a cada 30 minutos (`*/30 * * * *`, America/Sao_Paulo), no projeto whatsapp-local. A coleta roda no precheck, com `/bin/sh scripts/coletar-orca.sh`. Sucesso aparece como `skipped_precheck` e não abre agente; falha abre o Pi só para relatar o log, sem repetir coleta. “Run now” pula o precheck, portanto só mostra o log.
+```bash
+wa agendar --tarefa coletar --minutos 30              # prévia, sem instalar
+wa agendar --tarefa coletar --minutos 30 --instalar   # só atualiza o banco wacli
+wa agendar --tarefa coletar --status
+wa agendar --tarefa coletar --remover
 
-O script usa a configuração do usuário, sem contas ou segredos embutidos. Log privado: `${XDG_STATE_HOME:-~/.local/state}/whatsapp-local/coleta.log`. O limite do precheck é 600 segundos (suficiente para as duas contas atuais); instalações com mais contas precisam dividir a coleta por conta ou usar outro agendador. Só roda com o Orca aberto e a máquina acordada. Para testar a coleta manualmente: `/bin/sh scripts/coletar-orca.sh`. Não depende do projeto de resumos de grupos.
+wa agendar --tarefa sync --minutos 30 --instalar      # opcional: transcrição/exportação de sync.conversas
+```
 
-### Agendamento
+Coleta e sync têm registros separados; remover um não remove o outro. Sem `--tarefa`, continua valendo `sync`, por compatibilidade. O instalador oferece a coleta, mas só ativa após a conferência passar e o usuário confirmar. Se já há outro agendador, desative a duplicata com autorização antes de ativar o nativo.
 
-`wa agendar` mostra o agendamento; `wa agendar --instalar` instala, a cada 30 minutos por padrão (`--minutos N`); `wa agendar --remover` desfaz. Se a seção `"sync"` não tiver nenhuma conversa, o sync avisa que não há nada configurado. Agendamentos de integrações externas chamam a CLI delas, não `wa sync`.
+- **macOS:** launchd abre um app por tarefa. O sistema pode pedir permissão para esse app acessar pastas protegidas; não dê Acesso Total ao Disco ao Python.
+- **Linux:** timer do systemd de usuário; sem uma sessão systemd disponível, instala uma entrada identificada no crontab do usuário. Preserva outros jobs. Cron precisa estar instalado/ativo; os intervalos suportados são divisores de 60 minutos ou horas que dividam 24.
+- **Windows:** tarefa do usuário no Agendador de Tarefas, sem guardar senha e sem executar como administrador. Precisa de sessão aberta. Não use WSL para registrar a tarefa nativa.
 
-- **Linux:** timer do systemd de usuário ou, sem ele, uma linha de cron.
-- **macOS:** o launchd abre o app **WhatsApp Local Sync** (`~/Applications`), que só executa `wa sync`. O macOS protege Documentos, iCloud Drive e pastas como a do OneDrive; um Python iniciado direto pelo launchd não tem a quem pedir permissão e é bloqueado. Na primeira execução, o macOS pede a permissão em nome do app: permita. Ela vale só para esse app, não para o Python nem para o terminal. O app é criado com `osacompile` e assinado localmente, sem nenhuma dependência. Reinstalar o agendamento só recria o app quando algo mudou (o comando, o ambiente ou o ícone); se ele for recriado, o macOS pede a permissão de novo. Logs em `<dados>/logs/` (`sync.log` e `erros.log`).
-
-## Integrações externas
-
-O motor recebe conversas e destinos; não lê notas ou configurações de outro aplicativo. Para o Obsidian CRM, a integração opcional mora no [repositório do CRM](https://github.com/lgarciasbr/obsidian-crm/tree/main/integrations/whatsapp-local). A seleção de pessoas/grupos e a nota de status pertencem a ela. Configurações antigas com `sync.obsidian_crm` devem ser migradas pelo comando `migrar` de lá, antes de usar o novo fluxo.
+Todos dependem de computador acordado e dos caminhos originais do clone/dependências. Não precisam de Orca ou da IA abertos. Logs privados em `<dados>/logs/<tarefa>-agendado.log`, com rotação de uma cópia ao passar de 2 MB. `<tarefa>-resultado.json` guarda horário e código real de saída. `--status` confirma registro, não prova que uma coleta/transcrição aconteceu. A conferência completa é `wa diagnostico --conectar --agendamento coletar`; aguarde a primeira rodada nativa antes de confirmar a instalação.
 
 ## CLI JSON v1
 
@@ -206,12 +216,12 @@ Resposta: `{"versao":1,"resultados":[{"ref":"conversa-1","conta":"trabalho","con
 python3 -m unittest discover -s tests -t .
 ```
 
-Os testes usam um WAHA falso e bancos sintéticos do app do Mac e do wacli. Os testes das regras do CRM moram na integração correspondente. Nenhum dado real. Rodam a cada mudança no macOS e no Linux, com Python 3.9, 3.12 e 3.13.
+Os testes usam um WAHA falso e bancos sintéticos do app do Mac e do wacli. Nenhum dado real. Rodam a cada mudança no macOS e no Linux, com Python 3.9, 3.12 e 3.13.
 
 ## Créditos
 
 - **Filipe, da Comunidade Ratos de IA**: primeira versão (`whatsapp-desktop-local`): leitura do WhatsApp Desktop do Mac, decifragem da mídia, transcrição local com whisper.cpp e a skill.
-- **Leandro Garcia**: fonte WAHA, contas, sync, exportação, integração com o Obsidian CRM, instalador e testes, e as alterações nos arquivos da primeira versão.
+- **Leandro Garcia**: fonte WAHA, contas, sync, exportação, instalador e testes, e as alterações nos arquivos da primeira versão.
 
 O logo ([`assets/logo.svg`](assets/logo.svg)) é de Leandro Garcia, sob a mesma licença MIT, e também é o ícone do app do macOS (`macos/icone.icns`, gerado por `macos/gerar_icone.sh`).
 
